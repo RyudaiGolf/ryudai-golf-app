@@ -28,25 +28,25 @@ const DEFAULT_DAY_TYPES = [
   { id: 'sat2', label: '土曜日 18:30-20:00', dayOfWeek: 6, isVoteable: true },
 ];
 
-// 日本時間（JST）で「翌日」の日付情報を取得
-function getTomorrowJstInfo() {
+// 日本時間（JST）で「当日（今日）」の日付情報を取得
+function getTodayJstInfo() {
   const nowJst = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
-  const tomorrow = new Date(nowJst.getFullYear(), nowJst.getMonth(), nowJst.getDate() + 1);
+  const today = new Date(nowJst.getFullYear(), nowJst.getMonth(), nowJst.getDate());
 
-  const yyyy = tomorrow.getFullYear();
-  const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
-  const dd = String(tomorrow.getDate()).padStart(2, '0');
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
 
   return {
     dateStr: `${yyyy}-${mm}-${dd}`,
     monthStr: `${yyyy}-${mm}`,
-    dayOfWeek: tomorrow.getDay(),
+    dayOfWeek: today.getDay(),
   };
 }
 
 async function run() {
   const baseColPath = `artifacts/${appId}/public/data`;
-  const { dateStr: tomorrowStr, monthStr: tomorrowMonthStr, dayOfWeek: tomorrowDayOfWeek } = getTomorrowJstInfo();
+  const { dateStr: targetDateStr, monthStr: targetMonthStr, dayOfWeek: targetDayOfWeek } = getTodayJstInfo();
 
   // 1. 定期練習枠（dayTypes）の取得
   const dayTypesSnap = await db.doc(`artifacts/${appId}/public/data/settings/dayTypes`).get();
@@ -54,12 +54,12 @@ async function run() {
     ? dayTypesSnap.data().list
     : DEFAULT_DAY_TYPES;
 
-  // 翌日の曜日に該当する投票対象枠
+  // 当日の曜日に該当する投票対象枠
   const matchingDayTypes = dayTypes.filter(
-    (dt) => dt.dayOfWeek === tomorrowDayOfWeek && dt.isVoteable
+    (dt) => dt.dayOfWeek === targetDayOfWeek && dt.isVoteable
   );
   if (matchingDayTypes.length === 0) {
-    console.log(`No voteable dayTypes for ${tomorrowStr} (dow=${tomorrowDayOfWeek}).`);
+    console.log(`No voteable dayTypes for ${targetDateStr} (dow=${targetDayOfWeek}).`);
     return;
   }
 
@@ -67,10 +67,10 @@ async function run() {
   const holidaysSnap = await db.collection(`${baseColPath}/holidays`).get();
   const isHoliday = holidaysSnap.docs.some((doc) => {
     const h = doc.data();
-    return h.start && h.end && tomorrowStr >= h.start && tomorrowStr <= h.end;
+    return h.start && h.end && targetDateStr >= h.start && targetDateStr <= h.end;
   });
   if (isHoliday) {
-    console.log(`${tomorrowStr} is inside a holiday period. Skipping mandatory notifications.`);
+    console.log(`${targetDateStr} is inside a holiday period. Skipping mandatory notifications.`);
     return;
   }
 
@@ -93,7 +93,7 @@ async function run() {
     if (user.role === 'admin' || !user.fcmToken) continue;
 
     const userVotes = votesByUserId[user.id] || {};
-    const votedTypeId = userVotes[tomorrowMonthStr];
+    const votedTypeId = userVotes[targetMonthStr];
 
     if (votedTypeId && matchingTypeIds.has(votedTypeId)) {
       const slotLabel = typeLabelById[votedTypeId] || '練習枠';
@@ -101,8 +101,8 @@ async function run() {
         await messaging.send({
           token: user.fcmToken,
           notification: {
-            title: 'ゴルフ部 義務日のお知らせ',
-            body: `明日（${tomorrowStr}）はあなたの義務日（${slotLabel}）です。`,
+            title: 'ゴルフ部 本日の義務日のお知らせ',
+            body: `本日（${targetDateStr}）はあなたの義務日（${slotLabel}）です。`,
           },
           webpush: {
             notification: {
@@ -110,14 +110,13 @@ async function run() {
             },
           },
         });
-        console.log(`Sent notification to ${user.id} (${tomorrowStr}, ${slotLabel})`);
+        console.log(`Sent notification to ${user.id} (${targetDateStr}, ${slotLabel})`);
       } catch (err) {
         console.error(`Failed to send notification to ${user.id}:`, err.message);
       }
     }
   }
 }
-
 run().catch((err) => {
   console.error(err);
   process.exit(1);
