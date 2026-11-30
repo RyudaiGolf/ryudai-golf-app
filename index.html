@@ -78,20 +78,29 @@
 
         const requestNotificationPermission = async (userId) => {
             try {
-                if (Notification.permission === 'granted') {
-                    alert('すでにプッシュ通知は有効化されています！');
+                if (!('Notification' in window)) {
+                    alert('このブラウザは通知に対応していません。');
                     return;
                 }
-                const permission = await Notification.requestPermission();
-                if (permission === 'granted') {
-                    alert('プッシュ通知が有効化されました！');
-                } else if (permission === 'denied') {
-                    alert('通知の許可が拒否されました。ブラウザの設定から許可に変更してください。');
-                } else {
-                    alert('通知の許可が選択されませんでした。');
+        const permission = permission === 'granted' ? 'granted' : await Notification.requestPermission();
+                if (permission !== 'granted') {
+                    alert('通知が許可されませんでした。ブラウザや端末の設定を確認してください。');
+                    return;
                 }
-            } catch (error) {
-                console.error('通知トークンの取得に失敗しました:', error);
+
+        const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+        const token = await getToken(messaging, {
+            vapidKey: 'YOUR_FIREBASE_VAPID_PUBLIC_KEY',
+            serviceWorkerRegistration: swReg
+        });
+
+            if (token && userId && auth.currentUser) {
+                await setDoc(getDocRef('users', userId), { fcmToken: token }, { merge: true });
+                alert('プッシュ通知が有効化されました！');
+            }
+        } catch (error) {
+            console.error('通知の設定に失敗しました:', error);
+            alert('通知の設定に失敗しました。iPhoneの場合はホーム画面に追加してからお試しください。');
             }
         };
 
