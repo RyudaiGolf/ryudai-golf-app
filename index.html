@@ -240,6 +240,8 @@
             const [scheduleEvents, setScheduleEvents] = useState([]);
             const [advances, setAdvances] = useState([]);
             const [boardPosts, setBoardPosts] = useState([]); // 掲示板用ステート
+            const isBoardInitialLoadRef = useRef(true);
+            const seenBoardPostIdsRef = useRef(new Set());
 
             // UI States
             const [showLoginMessages, setShowLoginMessages] = useState(false);
@@ -417,7 +419,7 @@
                         const d = []; snap.forEach(doc => d.push(doc.data())); setAdvances(d.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
                     }, errHandler));
                     
-                    // 掲示板データの取得（1ヶ月以内の投稿のみをフィルタリング）
+                    // 掲示板データの取得（1ヶ月以内の投稿のみをフィルタリング＋新着通知）
                     unsubs.push(onSnapshot(getColRef('board'), (snap) => {
                         const posts = [];
                         const now = new Date();
@@ -428,11 +430,27 @@
                             const postDate = new Date(data.createdAt);
                             if (postDate >= oneMonthAgo) {
                                 posts.push(data);
+
+                                if (!isBoardInitialLoadRef.current && !seenBoardPostIdsRef.current.has(data.id)) {
+                                    if (
+                                        currentUser &&
+                                        data.userId !== currentUser.id &&
+                                        'Notification' in window &&
+                                        Notification.permission === 'granted'
+                                    ) {
+                                        new Notification(`掲示板: ${data.userName || '部員'}`, {
+                                            body: data.content,
+                                            icon: './icon.png'
+                                        });
+                                    }
+                                }
+                                seenBoardPostIdsRef.current.add(data.id);
                             }
                         });
+
+                        isBoardInitialLoadRef.current = false;
                         setBoardPosts(posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
                     }, errHandler));
-                }
 
                 return () => unsubs.forEach(unsub => unsub());
             }, [isFirebaseReady, currentUser]);
