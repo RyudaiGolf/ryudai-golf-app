@@ -774,6 +774,8 @@
                                 <button onClick={() => {
                                     setCurrentUser(null); 
                                     setHasSeenPopup(false);
+                                    isBoardInitialLoadRef.current = true;
+                                    seenBoardPostIdsRef.current.clear();
                                     localStorage.removeItem('golf_current_user');
                                 }} className="text-gray-500 hover:text-red-500 p-1" title="ログアウト"><Icons.LogOut className="w-5 h-5" /></button>
                             </div>
