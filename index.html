@@ -1550,15 +1550,14 @@
                                                         let absC = 0;
                                                         
                                                         (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
+                                                            // 月初から管理者が確認した時点までに開催された部活動のみ対象
                                                             if (!isEventHeldUntilNow(ev)) return;
                                                         
-                                                            const isHoliday = isDateInHoliday(ev.date);
-                                                            const isMan = !isHoliday && isMandatoryEvent(u.id, ev);
                                                             const st = attendance[u.id]?.[ev.id]?.status;
                                                         
                                                             if (st === '欠席') {
                                                                 absC++;
-                                                            } else if (st === '出席' || st === '希望出席' || (isMan && !st)) {
+                                                            } else if (st === '出席' || st === '希望出席') {
                                                                 attC++;
                                                             }
                                                         });
