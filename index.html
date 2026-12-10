@@ -494,10 +494,8 @@
                             if (!userAtt[event.id] || !userAtt[event.id].status) {
                                 userAtt[event.id] = { status: '出席', reason: '', isReasonSubmitted: false };
                             }
-                        } else {
-                            if (userAtt[event.id]?.status === '出席') {
-                                userAtt[event.id] = { ...userAtt[event.id], status: null };
-                            }
+                        } else if (userAtt[event.id]?.status === '出席') {
+                            userAtt[event.id] = { ...userAtt[event.id], status: null };
                         }
                     }
                 });
