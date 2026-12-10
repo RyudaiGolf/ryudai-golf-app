@@ -1533,22 +1533,32 @@
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-100 bg-white">
                                                     {Object.values(users).filter(u=>u.role==='user').sort((a,b)=>a.id.localeCompare(b.id)).map((u, idx) => {
-                                                        let attC=0; let absC=0;
+                                                        const now = new Date();
+                                                        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                                                        
+                                                        const isEventHeldUntilNow = (ev) => {
+                                                            if (ev.endTime) {
+                                                                const endDate = new Date(ev.endTime);
+                                                                if (!Number.isNaN(endDate.getTime())) {
+                                                                    return endDate <= now;
+                                                                }
+                                                            }
+                                                            return Boolean(ev.date && ev.date <= todayStr);
+                                                        };
+                                                        
+                                                        let attC = 0;
+                                                        let absC = 0;
+                                                        
                                                         (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
-                                                            const isPast = isEventPast(ev.endTime);
+                                                            if (!isEventHeldUntilNow(ev)) return;
+                                                        
                                                             const isHoliday = isDateInHoliday(ev.date);
                                                             const isMan = !isHoliday && isMandatoryEvent(u.id, ev);
                                                             const st = attendance[u.id]?.[ev.id]?.status;
-
+                                                        
                                                             if (st === '欠席') {
                                                                 absC++;
-                                                            } else if (st === '希望出席') {
-                                                                attC++;
-                                                            } else if (isMan && st !== '欠席' && !isPast) {
-                                                            // 現在の義務日（終了前・長期休み外・欠席以外）は出席としてカウント
-                                                                attC++;
-                                                            } else if (!isMan && st === '出席') {
-                                                            // 現在の義務日ではないのに '出席' が残っているケースも必要に応じて拾う
+                                                            } else if (st === '出席' || st === '希望出席' || (isMan && !st)) {
                                                                 attC++;
                                                             }
                                                         });
