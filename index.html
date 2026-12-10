@@ -1537,10 +1537,17 @@
                                                     {Object.values(users).filter(u=>u.role==='user').sort((a,b)=>a.id.localeCompare(b.id)).map((u, idx) => {
                                                         let attC=0; let absC=0;
                                                         (eventsByMonth[adminSelectedMonth]||[]).forEach(ev => {
-                                                            const isMan = isMandatoryEvent(u.id, ev);
+                                                            const isPast = isEventPast(ev.endTime);
+                                                            const isHoliday = isDateInHoliday(ev.date);
+                                                            const isMan = !isHoliday && isMandatoryEvent(u.id, ev);
                                                             const st = attendance[u.id]?.[ev.id]?.status;
-                                                            if(st==='出席'||st==='希望出席'||(isMan&&!st)) attC++;
-                                                            if(st==='欠席') absC++;
+
+                                                            if (st === '出席' || st === '希望出席' || (isMan && !st && !isPast)) {
+                                                                attC++;
+                                                            }
+                                                            if (st === '欠席') {
+                                                                absC++;
+                                                            }
                                                         });
                                                         const pracs = (practices[u.id]||[]).filter(p=>p.type==='ゴルフレンジ'&&p.date.startsWith(adminSelectedMonth));
                                                         return (
