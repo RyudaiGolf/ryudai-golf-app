@@ -1534,17 +1534,22 @@
                                                 <tbody className="divide-y divide-gray-100 bg-white">
                                                     {Object.values(users).filter(u=>u.role==='user').sort((a,b)=>a.id.localeCompare(b.id)).map((u, idx) => {
                                                         let attC=0; let absC=0;
-                                                        (eventsByMonth[adminSelectedMonth]||[]).forEach(ev => {
+                                                        (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
                                                             const isPast = isEventPast(ev.endTime);
                                                             const isHoliday = isDateInHoliday(ev.date);
                                                             const isMan = !isHoliday && isMandatoryEvent(u.id, ev);
                                                             const st = attendance[u.id]?.[ev.id]?.status;
 
-                                                            if (st === '出席' || st === '希望出席' || (isMan && !st && !isPast)) {
-                                                                attC++;
-                                                            }
                                                             if (st === '欠席') {
                                                                 absC++;
+                                                            } else if (st === '希望出席') {
+                                                                attC++;
+                                                            } else if (isMan && st !== '欠席' && !isPast) {
+                                                            // 現在の義務日（終了前・長期休み外・欠席以外）は出席としてカウント
+                                                                attC++;
+                                                            } else if (!isMan && st === '出席') {
+                                                            // 現在の義務日ではないのに '出席' が残っているケースも必要に応じて拾う
+                                                                attC++;
                                                             }
                                                         });
                                                         const pracs = (practices[u.id]||[]).filter(p=>p.type==='ゴルフレンジ'&&p.date.startsWith(adminSelectedMonth));
