@@ -488,13 +488,10 @@
                 const attDoc = await getDoc(userAttRef);
                 const userAtt = attDoc.exists() ? attDoc.data() : {};
                 
+                // 義務日を変更した際、旧義務日の「出席」だけを解除し、新義務日は自動出席にしない
                 scheduleEvents.forEach(event => {
                     if (event.month === selectedVoteMonth) {
-                        if (event.typeId === selectedVoteDay && !isEventPast(event.endTime) && !isDateInHoliday(event.date)) {
-                            if (!userAtt[event.id] || !userAtt[event.id].status) {
-                                userAtt[event.id] = { status: '出席', reason: '', isReasonSubmitted: false };
-                            }
-                        } else if (userAtt[event.id]?.status === '出席') {
+                        if (event.typeId !== selectedVoteDay && userAtt[event.id]?.status === '出席') {
                             userAtt[event.id] = { ...userAtt[event.id], status: null };
                         }
                     }
@@ -502,6 +499,33 @@
                 await setDoc(userAttRef, userAtt, { merge: true });
                 setShowWarningModal(false);
             };
+            ```[cite: 1]
+            
+            #### 2. `activeTab === 'attendance'` 内の各イベント表示部分
+            `mEvents.map(event => { ... })` の中を以下のように書き換えると、未提出・理由未送信・無断欠席・免除の状態が明確に表示されます。
+            
+            ```jsx
+            const isPast = isEventPast(event.endTime);
+            const isHoliday = isDateInHoliday(event.date);
+            const isMandatory = isMandatoryEvent(currentUser.id, event);
+            const isExempt = votes[currentUser.id]?.[`${monthStr}_exempt`];
+            const needsReason = isMandatory && !isExempt;
+            const myAtt = attendance[currentUser.id]?.[event.id] || {};
+            
+            // 終了時の表示ステータス判定
+            const isUnexcusedAbsence = isPast && isMandatory && !isExempt && (
+                myAtt.status !== '出席' && !(myAtt.status === '欠席' && myAtt.isReasonSubmitted)
+            );
+            
+            const getDisplayStatus = () => {
+                if (isUnexcusedAbsence) return '無断欠席';
+                if (myAtt.status === '欠席' && needsReason && !myAtt.isReasonSubmitted) return '欠席(理由未送信)';
+                return myAtt.status || (isMandatory && isExempt ? '免除(未入力)' : '未入力');
+            };
+            
+            const attendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '出席')).map(uid => users[uid].name);
+            const hopeAttendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '希望出席')).map(uid => users[uid].name);
+            const absentees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '欠席')).map(uid => users[uid].name);
 
             const toggleAttendance = async (eventId, targetStatus, isMandatory) => {
                 if (!auth.currentUser) return;
@@ -1063,7 +1087,15 @@
                                                             const needsReason = isMandatory && !isExempt;
                                                             const myAtt = attendance[currentUser.id]?.[event.id] || {};
 
-                                                            const attendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '出席')).map(uid => users[uid].name);
+                                                            const isUnexcusedAbsence = isPast && isMandatory && !isExempt && (
+                                                                myAtt.status !== '出席' && !(myAtt.status === '欠席' && myAtt.isReasonSubmitted)
+                                                            );
+
+                                                            const getDisplayStatus = () => {
+                                                                if (isUnexcusedAbsence) return '無断欠席';
+                                                                if (myAtt.status === '欠席' && needsReason && !myAtt.isReasonSubmitted) return '欠席(理由未送信)';
+                                                                return myAtt.status || (isMandatory && isExempt ? '免除(未入力)' : '未入力');
+                                                            };
                                                             const hopeAttendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '希望出席')).map(uid => users[uid].name);
                                                             const absentees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '欠席')).map(uid => users[uid].name);
 
@@ -1080,16 +1112,32 @@
                                                                         </div>
                                                                         <div className="flex gap-2 shrink-0">
                                                                             {isPast ? (
-                                                                                <div className="text-sm font-bold text-gray-600 bg-gray-200/80 px-4 py-2.5 rounded-xl w-full text-center border border-gray-300">{myAtt.status || '未入力'}</div>
+                                                                                <div className={`text-sm font-bold px-4 py-2.5 rounded-xl w-full text-center border ${
+                                                                                    isUnexcusedAbsence
+                                                                                        ? 'bg-red-100 text-red-700 border-red-300'
+                                                                                        : 'bg-gray-200/80 text-gray-600 border-gray-300'
+                                                                                }`}>
+                                                                                    {getDisplayStatus()}
+                                                                                </div>
                                                                             ) : isMandatory ? (
                                                                                 <>
-                                                                                    <button onClick={()=>toggleAttendance(event.id, '出席', true)} className={`flex-1 sm:w-24 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '出席' || !myAtt.status ? 'bg-green-100 border-green-500 text-green-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-green-300'}`}>出席</button>
+                                                                                    <button onClick={()=>toggleAttendance(event.id, '出席', true)} className={`flex-1 sm:w-24 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '出席' ? 'bg-green-100 border-green-500 text-green-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-green-300'}`}>出席</button>
                                                                                     <button onClick={()=>toggleAttendance(event.id, '欠席', true)} className={`flex-1 sm:w-20 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '欠席' ? 'bg-red-100 border-red-500 text-red-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-red-300'}`}>欠席</button>
                                                                                 </>
                                                                             ) : (
                                                                                 <button onClick={()=>toggleAttendance(event.id, '希望出席', false)} className={`w-full sm:w-32 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '希望出席' ? 'bg-blue-100 border-blue-500 text-blue-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-blue-300'}`}>希望参加</button>
                                                                             )}
                                                                         </div>
+                                                                        ```[cite: 1]
+                                                                        
+                                                                        また、義務日でまだ「出席」も「欠席」も押していないときに、ユーザーへ気づきを促すメッセージを出すとさらに親切です。欠席理由フォームの上あたりに追加できます：
+                                                                        
+                                                                        ```jsx
+                                                                        {!isPast && isMandatory && !isExempt && !myAtt.status && (
+                                                                            <div className="mt-3 text-xs font-bold text-amber-800 bg-amber-100/80 p-2 rounded-lg text-center border border-amber-200">
+                                                                                ※「出席」または「欠席（理由送信）」を押さないと無断欠席になります
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                     
                                                                     {myAtt.status === '欠席' && needsReason && (
@@ -1549,18 +1597,43 @@
                                                         let attC = 0;
                                                         let absC = 0;
                                                         
-                                                        (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
-                                                            // 月初から管理者が確認した時点までに開催された部活動のみ対象
-                                                            if (!isEventHeldUntilNow(ev)) return;
-                                                        
-                                                            const st = attendance[u.id]?.[ev.id]?.status;
-                                                        
-                                                            if (st === '欠席') {
-                                                                absC++;
-                                                            } else if (st === '出席' || st === '希望出席') {
-                                                                attC++;
-                                                            }
-                                                        });
+                                                            Object.keys(users).filter(uid=>users[uid] && users[uid].role==='user').forEach(uid => {
+                                                                const att = attendance[uid]?.[ev.id];
+                                                                const s = att?.status;
+                                                                const r = att?.reason;
+                                                                const isUserMandatory = isMandatoryEvent(uid, ev);
+                                                                const isUserExempt = votes[uid]?.[`${ev.month}_exempt`];
+                                                                const isPastEv = isEventPast(ev.endTime);
+                                                            
+                                                                if (s === '出席') atts.push(users[uid].name);
+                                                                else if (s === '希望出席') hopes.push(users[uid].name);
+                                                                else if (s === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
+                                                                    abss.push({ name: users[uid].name, reason: r });
+                                                                } else if (isPastEv && isUserMandatory && !isUserExempt) {
+                                                                    abss.push({ name: users[uid].name, reason: '無断欠席' });
+                                                                }
+                                                            });
+                                                            ```[cite: 1]
+                                                            
+                                                            **月間活動集計（`isMonthlyStatsExpanded` 内）：**
+                                                            ```jsx
+                                                            (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
+                                                                if (!isEventHeldUntilNow(ev)) return;
+                                                            
+                                                                const att = attendance[u.id]?.[ev.id];
+                                                                const st = att?.status;
+                                                                const isUserMandatory = isMandatoryEvent(u.id, ev);
+                                                                const isUserExempt = votes[u.id]?.[`${ev.month}_exempt`];
+                                                            
+                                                                if (st === '出席' || st === '希望出席') {
+                                                                    attC++;
+                                                                } else if (st === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
+                                                                    absC++;
+                                                                } else if (isUserMandatory && !isUserExempt) {
+                                                                    // 未提出または欠席理由未送信の義務日は欠席（無断欠席）としてカウント
+                                                                    absC++;
+                                                                }
+                                                            });
                                                         const pracs = (practices[u.id]||[]).filter(p=>p.type==='ゴルフレンジ'&&p.date.startsWith(adminSelectedMonth));
                                                         return (
                                                             <tr key={u.id} className={idx % 2 === 0 ? "bg-white hover:bg-gray-50" : "bg-gray-50/50 hover:bg-gray-50"}>
