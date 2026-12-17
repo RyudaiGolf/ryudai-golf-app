@@ -239,7 +239,12 @@
             const [scheduleEvents, setScheduleEvents] = useState([]);
             const [advances, setAdvances] = useState([]);
             const [boardPosts, setBoardPosts] = useState([]);
-
+            const [irregularDays, setIrregularDays] = useState([]);
+            const [newIrregDate, setNewIrregDate] = useState('');
+            const [newIrregStartTime, setNewIrregStartTime] = useState('17:00');
+            const [newIrregEndTime, setNewIrregEndTime] = useState('18:30');
+            const [newIrregLabel, setNewIrregLabel] = useState('');
+            
             // UI States
             const [showLoginMessages, setShowLoginMessages] = useState(false);
             const [showPopupMessages, setShowPopupMessages] = useState(false);
@@ -377,11 +382,11 @@
                 const unsubs = [];
                 const errHandler = (err) => console.error("Snapshot error:", err);
 
-                unsubs.push(onSnapshot(getDocRef('settings', 'dayTypes'), (docSnap) => {
+                unsubs.push(onSnapshot(getDocRef('settings', 'irregularDays'), (docSnap) => {
                     if (docSnap.exists()) {
-                        setDayTypes(docSnap.data().list || DEFAULT_DAY_TYPES);
+                        setIrregularDays(docSnap.data().list || []);
                     } else {
-                        setDoc(getDocRef('settings', 'dayTypes'), { list: DEFAULT_DAY_TYPES });
+                        setDoc(getDocRef('settings', 'irregularDays'), { list: [] });
                     }
                 }, errHandler));
 
@@ -436,8 +441,37 @@
             }, [isFirebaseReady, currentUser]);
 
             useEffect(() => {
-                setScheduleEvents(generateEvents(dayTypes));
-            }, [dayTypes]);
+                const regularEvents = generateEvents(dayTypes);
+                const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+            
+                const irregularEvents = irregularDays.map(ir => {
+                    const [y, m, d] = ir.date.split('-').map(Number);
+                    const dtObj = new Date(y, m - 1, d);
+                    const dayStr = dayNames[dtObj.getDay()];
+                    const monthStr = `${ir.date.substring(0, 7)}`;
+                    const timePart = ir.startTime ? `${ir.startTime}` : '';
+                    const labelSuffix = ir.label ? ` ${ir.label}` : ' (不定期)';
+            
+                    return {
+                        id: ir.id,
+                        typeId: ir.id,
+                        label: `${m}/${d}(${dayStr}) ${timePart}${labelSuffix}`,
+                        date: ir.date,
+                        endTime: `${ir.date}T${ir.endTime || '23:59'}:00`,
+                        month: monthStr,
+                        isVoteable: false,
+                        isIrregular: true
+                    };
+                });
+            
+                const merged = [...regularEvents, ...irregularEvents].sort((a, b) => {
+                    const dateDiff = a.date.localeCompare(b.date);
+                    if (dateDiff !== 0) return dateDiff;
+                    return a.endTime.localeCompare(b.endTime);
+                });
+            
+                setScheduleEvents(merged);
+            }, [dayTypes, irregularDays]);
 
             const isEventPast = (endTimeStr) => new Date(endTimeStr) < new Date();
             const isDateInHoliday = (dateStr) => holidays.some(h => dateStr >= h.start && dateStr <= h.end);
@@ -1476,7 +1510,86 @@
                                         })}
                                     </div>
                                 </div>
-
+                                <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                                    <h2 className="text-lg font-bold mb-2 flex items-center gap-2 text-emerald-700 border-b pb-2">
+                                        <Icons.Calendar className="w-6 h-6" /> 不定期練習日の追加・編集
+                                    </h2>
+                                    <p className="text-xs text-gray-500 mb-4 leading-relaxed">
+                                        定期練習日以外の臨時練習を追加できます。追加した日程は「希望参加」として出欠タブに表示されます。
+                                    </p>
+                                    <form onSubmit={async (e) => {
+                                        e.preventDefault();
+                                        if (!auth.currentUser || !newIrregDate) return;
+                                        const id = `irreg_${Date.now()}`;
+                                        const newList = [...irregularDays, {
+                                            id,
+                                            date: newIrregDate,
+                                            startTime: newIrregStartTime,
+                                            endTime: newIrregEndTime,
+                                            label: newIrregLabel.trim() || '臨時練習'
+                                        }].sort((a, b) => a.date.localeCompare(b.date));
+                                        await setDoc(getDocRef('settings', 'irregularDays'), { list: newList });
+                                        setNewIrregDate('');
+                                        setNewIrregLabel('');
+                                    }} className="space-y-4 mb-6 bg-emerald-50/30 p-4 rounded-xl border border-emerald-100">
+                                        <input
+                                            type="text"
+                                            placeholder="名称・内容 (例: 臨時ショートコース、自主練会)"
+                                            value={newIrregLabel}
+                                            onChange={e => setNewIrregLabel(e.target.value)}
+                                            className="w-full p-3 text-sm border border-gray-300 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                                        />
+                                        <div className="flex flex-col sm:flex-row gap-3 items-center">
+                                            <input
+                                                type="date"
+                                                required
+                                                value={newIrregDate}
+                                                onChange={e => setNewIrregDate(e.target.value)}
+                                                className="w-full sm:flex-1 p-3 text-sm border border-gray-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                                            />
+                                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                                                <input
+                                                    type="time"
+                                                    value={newIrregStartTime}
+                                                    onChange={e => setNewIrregStartTime(e.target.value)}
+                                                    className="flex-1 p-3 text-sm border border-gray-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                                <span className="text-sm font-bold text-gray-400">〜</span>
+                                                <input
+                                                    type="time"
+                                                    value={newIrregEndTime}
+                                                    onChange={e => setNewIrregEndTime(e.target.value)}
+                                                    className="flex-1 p-3 text-sm border border-gray-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-emerald-500"
+                                                />
+                                            </div>
+                                            <button type="submit" className="w-full sm:w-auto bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-md hover:bg-emerald-700 transition">
+                                                追加
+                                            </button>
+                                        </div>
+                                    </form>
+                                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                                        {irregularDays.length === 0 ? (
+                                            <p className="text-sm text-gray-500 text-center py-2">登録されていません。</p>
+                                        ) : (
+                                            irregularDays.map(ir => (
+                                                <div key={ir.id} className="flex justify-between items-center p-3.5 bg-white text-sm rounded-xl border-2 border-gray-100 hover:border-emerald-200 transition">
+                                                    <div>
+                                                        <span className="font-bold text-gray-800 mr-2">{ir.date}</span>
+                                                        <span className="text-xs text-gray-600 mr-2">{ir.startTime}〜{ir.endTime}</span>
+                                                        <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md font-bold">{ir.label}</span>
+                                                    </div>
+                                                    <button onClick={async () => {
+                                                        if (!auth.currentUser) return;
+                                                        const newList = irregularDays.filter(d => d.id !== ir.id);
+                                                        await setDoc(getDocRef('settings', 'irregularDays'), { list: newList });
+                                                    }} className="text-red-400 hover:text-red-600 bg-red-50 p-1.5 rounded-lg">
+                                                        <Icons.Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
                                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
                                     <h2 className="text-lg font-bold mb-4 flex justify-between items-center border-b pb-3 cursor-pointer hover:text-emerald-600 transition" onClick={()=>setIsDailyAttExpanded(!isDailyAttExpanded)}>
                                         <span className="flex items-center gap-2 text-emerald-700"><Icons.Calendar className="w-6 h-6" />日別出欠状況</span>
