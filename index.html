@@ -255,7 +255,10 @@
             const [expandedCustomEvent, setExpandedCustomEvent] = useState(null);
             const [isDailyAttExpanded, setIsDailyAttExpanded] = useState(false);
             const [isMonthlyStatsExpanded, setIsMonthlyStatsExpanded] = useState(false);
-
+            const [editingAttKey, setEditingAttKey] = useState(null);
+            const [editAttStatus, setEditAttStatus] = useState('');
+            const [editAttReason, setEditAttReason] = useState('');
+            
             // 掲示板新規投稿用ステート
             const [newPostContent, setNewPostContent] = useState('');
 
@@ -548,6 +551,28 @@
                 }, { merge: true });
             };
 
+            const handleAdminUpdateAttendance = async (uid, eventId, nextStatus, nextReason) => {
+                if (!auth.currentUser) return;
+                const attRef = getDocRef('attendance', uid);
+                const docSnap = await getDoc(attRef);
+                const userAtt = docSnap.exists() ? docSnap.data() : {};
+                const prev = userAtt[eventId] || {};
+            
+                const normalizedStatus = nextStatus === '' ? null : nextStatus;
+                const isAbsent = normalizedStatus === '欠席';
+                const trimmedReason = isAbsent ? (nextReason || '').trim() : '';
+            
+                await setDoc(attRef, {
+                    [eventId]: {
+                        ...prev,
+                        status: normalizedStatus,
+                        reason: isAbsent ? trimmedReason : '',
+                        isReasonSubmitted: isAbsent ? Boolean(trimmedReason || prev.isReasonSubmitted) : false
+                    }
+                }, { merge: true });
+            
+                setEditingAttKey(null);
+            };
             const toggleEventAttendance = async (eventId, status) => {
                 if (!auth.currentUser) return;
                 const ref = getDocRef('event_attendance', currentUser.id);
@@ -1632,6 +1657,110 @@
                                                 });
                                                 return (
                                                     <div key={ev.id} className="p-4 border border-gray-200 rounded-xl bg-gray-50 shadow-sm text-sm">
+                                                        <div className="mt-3 pt-3 border-t border-gray-200">
+                                                            <div className="text-xs font-bold text-gray-600 mb-2">部員ごとの出欠を訂正（終了後も含む）</div>
+                                                            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                                                                {Object.values(users)
+                                                                    .filter(u => u.role === 'user')
+                                                                    .sort((a, b) => a.id.localeCompare(b.id))
+                                                                    .map(u => {
+                                                                        const key = `${ev.id}_${u.id}`;
+                                                                        const att = attendance[u.id]?.[ev.id] || {};
+                                                                        const isUserMandatory = isMandatoryEvent(u.id, ev);
+                                                                        const isUserExempt = votes[u.id]?.[`${ev.month}_exempt`];
+                                                                        const isPastEv = isEventPast(ev.endTime);
+                                                                        const isUnexcused = isPastEv && isUserMandatory && !isUserExempt &&
+                                                                            att.status !== '出席' && !(att.status === '欠席' && att.isReasonSubmitted);
+                                                        
+                                                                        const statusLabel = isUnexcused
+                                                                            ? '無断欠席'
+                                                                            : (att.status || '未入力');
+                                                        
+                                                                        const isEditing = editingAttKey === key;
+                                                        
+                                                                        return (
+                                                                            <div key={u.id} className="p-2 bg-white rounded-lg border border-gray-200 text-xs">
+                                                                                {isEditing ? (
+                                                                                    <div className="space-y-2">
+                                                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                                            <span className="font-bold text-gray-800">{u.name}</span>
+                                                                                            <select
+                                                                                                value={editAttStatus}
+                                                                                                onChange={e => setEditAttStatus(e.target.value)}
+                                                                                                className="p-1.5 border border-gray-300 rounded-lg bg-gray-50 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                                            >
+                                                                                                <option value="">未入力</option>
+                                                                                                <option value="出席">出席</option>
+                                                                                                <option value="希望出席">希望出席</option>
+                                                                                                <option value="欠席">欠席</option>
+                                                                                                <option value="コーチング参加">コーチング参加</option>
+                                                                                            </select>
+                                                                                        </div>
+                                                                                        {editAttStatus === '欠席' && (
+                                                                                            <input
+                                                                                                type="text"
+                                                                                                value={editAttReason}
+                                                                                                onChange={e => setEditAttReason(e.target.value)}
+                                                                                                placeholder="欠席理由（空欄の場合は無断欠席扱い）"
+                                                                                                className="w-full p-1.5 border border-gray-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                                                                                            />
+                                                                                        )}
+                                                                                        <div className="flex justify-end gap-1.5">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => setEditingAttKey(null)}
+                                                                                                className="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded font-bold"
+                                                                                            >
+                                                                                                取消
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => handleAdminUpdateAttendance(u.id, ev.id, editAttStatus, editAttReason)}
+                                                                                                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold"
+                                                                                            >
+                                                                                                保存
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <div className="flex items-center justify-between gap-2">
+                                                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                                                            <span className="font-bold text-gray-800">{u.name}</span>
+                                                                                            <span className={`px-2 py-0.5 rounded font-bold ${
+                                                                                                statusLabel === '出席' || statusLabel === '希望出席'
+                                                                                                    ? 'bg-green-100 text-green-800'
+                                                                                                    : statusLabel === 'コーチング参加'
+                                                                                                        ? 'bg-purple-100 text-purple-800'
+                                                                                                        : statusLabel === '欠席'
+                                                                                                            ? 'bg-amber-100 text-amber-800'
+                                                                                                            : statusLabel === '無断欠席'
+                                                                                                                ? 'bg-red-100 text-red-800'
+                                                                                                                : 'bg-gray-100 text-gray-600'
+                                                                                            }`}>
+                                                                                                {statusLabel}
+                                                                                            </span>
+                                                                                            {att.status === '欠席' && att.reason && (
+                                                                                                <span className="text-[11px] text-gray-500">({att.reason})</span>
+                                                                                            )}
+                                                                                        </div>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => {
+                                                                                                setEditingAttKey(key);
+                                                                                                setEditAttStatus(att.status || '');
+                                                                                                setEditAttReason(att.reason || '');
+                                                                                            }}
+                                                                                            className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold shrink-0"
+                                                                                        >
+                                                                                            訂正
+                                                                                        </button>
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                            </div>
+                                                        </div>
                                                         <div className="font-bold border-b border-gray-200 pb-2 mb-3 text-gray-800 text-[15px]">{ev.label}</div>
                                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                                             <div className="bg-white p-3 rounded-xl border border-green-100 shadow-sm"><div className="text-green-700 font-bold text-xs mb-1.5 border-b border-green-50 pb-1">出席: {atts.length}名</div><div className="text-[11px] text-gray-600 leading-relaxed">{atts.join(', ') || '-'}</div></div>
