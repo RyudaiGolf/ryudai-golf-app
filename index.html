@@ -56,6 +56,7 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+        import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-messaging.js";
 
         const appId = typeof window.__app_id !== 'undefined' ? window.__app_id : 'golf-schedule-app';
         const defaultConfig = {
@@ -72,9 +73,11 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
         const storage = getStorage(app);
-
-        import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-messaging.js";
         const messaging = getMessaging(app);
+
+        const getColPath = (colName) => `artifacts/${appId}/public/data/${colName}`;
+        const getDocRef = (colName, docId) => doc(db, getColPath(colName), docId);
+        const getColRef = (colName) => collection(db, getColPath(colName));
 
         const requestNotificationPermission = async (userId) => {
             try {
@@ -82,35 +85,31 @@
                     alert('このブラウザは通知に対応していません。');
                     return;
                 }
-        const permission = permission === 'granted' ? 'granted' : await Notification.requestPermission();
+                const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
                 if (permission !== 'granted') {
                     alert('通知が許可されませんでした。ブラウザや端末の設定を確認してください。');
                     return;
                 }
 
-        const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-        const token = await getToken(messaging, {
-            vapidKey: 'YOUR_FIREBASE_VAPID_PUBLIC_KEY',
-            serviceWorkerRegistration: swReg
-        });
+                const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+                const token = await getToken(messaging, {
+                    vapidKey: 'YOUR_FIREBASE_VAPID_PUBLIC_KEY',
+                    serviceWorkerRegistration: swReg
+                });
 
-            if (token && userId && auth.currentUser) {
-                await setDoc(getDocRef('users', userId), { fcmToken: token }, { merge: true });
-                alert('プッシュ通知が有効化されました！');
-            }
-        } catch (error) {
-            console.error('通知の設定に失敗しました:', error);
-            alert('通知の設定に失敗しました。iPhoneの場合はホーム画面に追加してからお試しください。');
+                if (token && userId && auth.currentUser) {
+                    await setDoc(getDocRef('users', userId), { fcmToken: token }, { merge: true });
+                    alert('プッシュ通知が有効化されました！');
+                }
+            } catch (error) {
+                console.error('通知の設定に失敗しました:', error);
+                alert('通知の設定に失敗しました。iPhoneの場合はホーム画面に追加してからお試しください。');
             }
         };
 
-        const getColPath = (colName) => `artifacts/${appId}/public/data/${colName}`;
-        const getDocRef = (colName, docId) => doc(db, getColPath(colName), docId);
-        const getColRef = (colName) => collection(db, getColPath(colName));
-
         const Icons = {
             Flag: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>,
-            Banknote: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}><path d="M24,6.5v2c0,.276-.224,.5-.5,.5s-.5-.224-.5-.5v-2c0-1.93-1.57-3.5-3.5-3.5H4.5c-1.93,0-3.5,1.57-3.5,3.5v11c0,1.93,1.57,3.5,3.5,3.5h4c.276,0,.5,.224,.5,.5s-.224,.5-.5,.5H4.5c-2.481,0-4.5-2.019-4.5-4.5V6.5C0,4.019,2.019,2,4.5,2h15c2.481,0,4.5,2.019,4.5,4.5Zm-10.5,1.5h7c.276,0,.5-.224,.5-.5s-.224-.5-.5-.5h-7c-.276,0-.5,.224-.5,.5s.224,.5,.5,.5Zm0,4h3c.276,0,.5-.224,.5-.5s-.224-.5-.5-.5h-3c-.276,0-.5,.224-.5,.5s.224,.5,.5,.5Zm9.768-.268c.473,.472,.732,1.1,.732,1.768s-.26,1.296-.732,1.768l-7.707,7.707c-.66,.661-1.539,1.025-2.475,1.025h-1.586c-.276,0-.5-.224-.5-.5v-1.586c0-.921,.374-1.823,1.025-2.475l7.707-7.707c.975-.975,2.561-.975,3.535,0Zm-.268,1.768c0-.401-.156-.777-.439-1.061-.584-.585-1.537-.585-2.121,0l-7.707,7.707c-.466,.465-.732,1.11-.732,1.768v1.086h1.086c.668,0,1.296-.26,1.768-.732l7.707-7.707c.283-.283,.439-.66,.439-1.061Zm-15.163-1.758l-2.49-.467c-.78-.146-1.347-.83-1.347-1.624,0-.911,.741-1.652,1.651-1.652h1.774c.623,0,1.204,.335,1.517,.875,.139,.239,.446,.32,.683,.183,.239-.138,.321-.444,.183-.683-.49-.848-1.402-1.375-2.382-1.375h-.426v-1.5c0-.276-.224-.5-.5-.5s-.5,.224-.5,.5v1.5h-.349c-1.462,0-2.651,1.189-2.651,2.652,0,1.275,.909,2.371,2.163,2.606l2.49,.467c.78,.146,1.347,.83,1.347,1.624,0,.911-.741,1.652-1.651,1.652h-1.774c-.623,0-1.204-.335-1.517-.875-.14-.241-.448-.321-.683-.183-.239,.138-.321,.444-.183,.683,.49,.848,1.402,1.375,2.382,1.375h.426v1.5c0,.276,.224,.5,.5,.5s.5-.224,.5-.5v-1.5h.349c1.462,0,2.651-1.189,2.651-2.652,0-1.275-.909-2.371-2.163-2.606Z"/></svg>,
+            Banknote: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}><path d="M24,6.5v2c0,.276-.224,.5-.5,.5s-.5-.224-.5-.5v-2c0-1.93-1.57-3.5-3.5-3.5H4.5c-1.93,0-3.5,1.57-3.5,3.5v11c0,1.93,1.57,3.5,3.5,3.5h4c.276,0,.5,.224,.5,.5s-.224,.5-.5,.5H4.5c-2.481,0-4.5-2.019-4.5-4.5V6.5C0,4.019,2.019,2,4.5,2h15c2.481,0,4.5,2.019,4.5,4.5Zm-10.5,1.5h7c.276,0,.5-.224,.5-.5s-.224-.5-.5-.5h-7c-.276,0-.5,.224-.5,.5s.224,.5,.5,.5Zm0,4h3c.276,0,.5-.224,.5-.5s-.224-.5-.5-.5h-3c-.276,0-.5,.224-.5,.5s.224,.5,.5,.5Zm9.768-.268c.473,.472,.732,1.1,.732,1.768s-.26,1.296-.732,1.768l-7.707,7.707c-.66,.661-1.539,1.025-2.475,1.025h-1.586c-.276,0-.5-.224-.5-.5v-1.586c0-.921,.374-1.823,1.025-2.475l7.707-7.707c.975-.975,2.561-.975,3.535,0Zm-.268,1.768c0-.401-.156-.777-.439-1.061-.584-.585-1.537-.585-2.121,0l-7.707,7.707c-.466,.465-.732,1.11-.732,1.768v1.086h1.086c.668,0,1.296-.26,1.768-.732l7.707-7.707c.283-.283,.439-.66,.439-1.061Zm-15.163-1.758l-2.49-.467c-.78-.146-1.347-.83-1.347-1.624,0-.911,.741-1.652,1.651-1.652h1.774c.623,0,1.204,.335,1.517,.875,.139,.239,.446,.32,.683,.183,.239-.138,.321-.444,.183-.683-.49-.848-1.402-1.375-2.382-1.375h-.426v-1.5c0-.276-.224-.5-.5-.5s-.5,.224-.5,.5v1.5h-.349c-1.462,0-2.651,1.189-2.651,2.652,0,1.275,.909,2.371,2.163,2.606l2.49,.467c.78,.146,1.347,.83,1.347,1.624,0,.911-.741,1.652-1.651,1.652h-1.774c-.623,0-1.204,.335-1.517,.875-.14-.241-.448-.321-.683-.183-.239,.138-.321,.444-.183,.683,.49,.848,1.402,1.375,2.382,1.375h.426v1.5c0,.276,.224,.5,.5,.5s.5-.224,.5-.5v-1.5h.349c1.462,0,2.651-1.189,2.651-2.652,0-1.275-.909-2.371-2.163-2.606Z"/></svg>,
             Bell: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>,
             X: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>,
             UserCircle: ({className}) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="10" r="3"></circle><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"></path></svg>,
@@ -239,7 +238,7 @@
             const [dayTypes, setDayTypes] = useState(DEFAULT_DAY_TYPES);
             const [scheduleEvents, setScheduleEvents] = useState([]);
             const [advances, setAdvances] = useState([]);
-            const [boardPosts, setBoardPosts] = useState([]); // 掲示板用ステート
+            const [boardPosts, setBoardPosts] = useState([]);
 
             // UI States
             const [showLoginMessages, setShowLoginMessages] = useState(false);
@@ -417,7 +416,6 @@
                         const d = []; snap.forEach(doc => d.push(doc.data())); setAdvances(d.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
                     }, errHandler));
                     
-                    // 掲示板データの取得（1ヶ月以内の投稿のみをフィルタリング）
                     unsubs.push(onSnapshot(getColRef('board'), (snap) => {
                         const posts = [];
                         const now = new Date();
@@ -488,7 +486,6 @@
                 const attDoc = await getDoc(userAttRef);
                 const userAtt = attDoc.exists() ? attDoc.data() : {};
                 
-                // 義務日を変更した際、旧義務日の「出席」だけを解除し、新義務日は自動出席にしない
                 scheduleEvents.forEach(event => {
                     if (event.month === selectedVoteMonth) {
                         if (event.typeId !== selectedVoteDay && userAtt[event.id]?.status === '出席') {
@@ -499,28 +496,6 @@
                 await setDoc(userAttRef, userAtt, { merge: true });
                 setShowWarningModal(false);
             };
-            
-            const isPast = isEventPast(event.endTime);
-            const isHoliday = isDateInHoliday(event.date);
-            const isMandatory = isMandatoryEvent(currentUser.id, event);
-            const isExempt = votes[currentUser.id]?.[`${monthStr}_exempt`];
-            const needsReason = isMandatory && !isExempt;
-            const myAtt = attendance[currentUser.id]?.[event.id] || {};
-            
-            // 終了時の表示ステータス判定
-            const isUnexcusedAbsence = isPast && isMandatory && !isExempt && (
-                myAtt.status !== '出席' && !(myAtt.status === '欠席' && myAtt.isReasonSubmitted)
-            );
-            
-            const getDisplayStatus = () => {
-                if (isUnexcusedAbsence) return '無断欠席';
-                if (myAtt.status === '欠席' && needsReason && !myAtt.isReasonSubmitted) return '欠席(理由未送信)';
-                return myAtt.status || (isMandatory && isExempt ? '免除(未入力)' : '未入力');
-            };
-            
-            const attendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '出席')).map(uid => users[uid].name);
-            const hopeAttendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '希望出席')).map(uid => users[uid].name);
-            const absentees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '欠席')).map(uid => users[uid].name);
 
             const toggleAttendance = async (eventId, targetStatus, isMandatory) => {
                 if (!auth.currentUser) return;
@@ -545,7 +520,6 @@
                 await setDoc(ref, { [eventId]: { status } }, { merge: true });
             };
 
-            // 掲示板投稿処理
             const handleCreatePost = async (e) => {
                 e.preventDefault();
                 if (!auth.currentUser || !newPostContent.trim()) return;
@@ -1091,6 +1065,8 @@
                                                                 if (myAtt.status === '欠席' && needsReason && !myAtt.isReasonSubmitted) return '欠席(理由未送信)';
                                                                 return myAtt.status || (isMandatory && isExempt ? '免除(未入力)' : '未入力');
                                                             };
+
+                                                            const attendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '出席')).map(uid => users[uid].name);
                                                             const hopeAttendees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '希望出席')).map(uid => users[uid].name);
                                                             const absentees = Object.keys(users).filter(uid => users[uid] && users[uid].role === 'user' && (attendance[uid]?.[event.id]?.status === '欠席')).map(uid => users[uid].name);
 
@@ -1123,13 +1099,13 @@
                                                                                 <button onClick={()=>toggleAttendance(event.id, '希望出席', false)} className={`w-full sm:w-32 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '希望出席' ? 'bg-blue-100 border-blue-500 text-blue-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-blue-300'}`}>希望参加</button>
                                                                             )}
                                                                         </div>
-                                                                        
-                                                                        {!isPast && isMandatory && !isExempt && !myAtt.status && (
-                                                                            <div className="mt-3 text-xs font-bold text-amber-800 bg-amber-100/80 p-2 rounded-lg text-center border border-amber-200">
-                                                                                ※「出席」または「欠席（理由送信）」を押さないと無断欠席になります
-                                                                            </div>
-                                                                        )}
                                                                     </div>
+
+                                                                    {!isPast && isMandatory && !isExempt && !myAtt.status && (
+                                                                        <div className="mt-3 text-xs font-bold text-amber-800 bg-amber-100/80 p-2 rounded-lg text-center border border-amber-200">
+                                                                            ※「出席」または「欠席（理由送信）」を押さないと無断欠席になります
+                                                                        </div>
+                                                                    )}
                                                                     
                                                                     {myAtt.status === '欠席' && needsReason && (
                                                                         <div className="mt-3">
@@ -1517,11 +1493,20 @@
                                             {eventsByMonth[adminSelectedMonth]?.map(ev => {
                                                 const atts = []; const hopes = []; const abss = [];
                                                 Object.keys(users).filter(uid=>users[uid] && users[uid].role==='user').forEach(uid => {
-                                                    const s = attendance[uid]?.[ev.id]?.status;
-                                                    const r = attendance[uid]?.[ev.id]?.reason;
-                                                    if(s==='出席') atts.push(users[uid].name);
-                                                    if(s==='希望出席') hopes.push(users[uid].name);
-                                                    if(s==='欠席') abss.push({ name: users[uid].name, reason: r });
+                                                    const att = attendance[uid]?.[ev.id];
+                                                    const s = att?.status;
+                                                    const r = att?.reason;
+                                                    const isUserMandatory = isMandatoryEvent(uid, ev);
+                                                    const isUserExempt = votes[uid]?.[`${ev.month}_exempt`];
+                                                    const isPastEv = isEventPast(ev.endTime);
+
+                                                    if (s === '出席') atts.push(users[uid].name);
+                                                    else if (s === '希望出席') hopes.push(users[uid].name);
+                                                    else if (s === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
+                                                        abss.push({ name: users[uid].name, reason: r });
+                                                    } else if (isPastEv && isUserMandatory && !isUserExempt) {
+                                                        abss.push({ name: users[uid].name, reason: '無断欠席' });
+                                                    }
                                                 });
                                                 return (
                                                     <div key={ev.id} className="p-4 border border-gray-200 rounded-xl bg-gray-50 shadow-sm text-sm">
@@ -1587,41 +1572,24 @@
                                                         
                                                         let attC = 0;
                                                         let absC = 0;
+
+                                                        (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
+                                                            if (!isEventHeldUntilNow(ev)) return;
                                                         
-                                                            Object.keys(users).filter(uid=>users[uid] && users[uid].role==='user').forEach(uid => {
-                                                                const att = attendance[uid]?.[ev.id];
-                                                                const s = att?.status;
-                                                                const r = att?.reason;
-                                                                const isUserMandatory = isMandatoryEvent(uid, ev);
-                                                                const isUserExempt = votes[uid]?.[`${ev.month}_exempt`];
-                                                                const isPastEv = isEventPast(ev.endTime);
-                                                            
-                                                                if (s === '出席') atts.push(users[uid].name);
-                                                                else if (s === '希望出席') hopes.push(users[uid].name);
-                                                                else if (s === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
-                                                                    abss.push({ name: users[uid].name, reason: r });
-                                                                } else if (isPastEv && isUserMandatory && !isUserExempt) {
-                                                                    abss.push({ name: users[uid].name, reason: '無断欠席' });
-                                                                }
-                                                            });
-                                                            
-                                                            (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
-                                                                if (!isEventHeldUntilNow(ev)) return;
-                                                            
-                                                                const att = attendance[u.id]?.[ev.id];
-                                                                const st = att?.status;
-                                                                const isUserMandatory = isMandatoryEvent(u.id, ev);
-                                                                const isUserExempt = votes[u.id]?.[`${ev.month}_exempt`];
-                                                            
-                                                                if (st === '出席' || st === '希望出席') {
-                                                                    attC++;
-                                                                } else if (st === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
-                                                                    absC++;
-                                                                } else if (isUserMandatory && !isUserExempt) {
-                                                                    // 未提出または欠席理由未送信の義務日は欠席（無断欠席）としてカウント
-                                                                    absC++;
-                                                                }
-                                                            });
+                                                            const att = attendance[u.id]?.[ev.id];
+                                                            const st = att?.status;
+                                                            const isUserMandatory = isMandatoryEvent(u.id, ev);
+                                                            const isUserExempt = votes[u.id]?.[`${ev.month}_exempt`];
+                                                        
+                                                            if (st === '出席' || st === '希望出席') {
+                                                                attC++;
+                                                            } else if (st === '欠席' && (!isUserMandatory || isUserExempt || att?.isReasonSubmitted)) {
+                                                                absC++;
+                                                            } else if (isUserMandatory && !isUserExempt) {
+                                                                absC++;
+                                                            }
+                                                        });
+
                                                         const pracs = (practices[u.id]||[]).filter(p=>p.type==='ゴルフレンジ'&&p.date.startsWith(adminSelectedMonth));
                                                         return (
                                                             <tr key={u.id} className={idx % 2 === 0 ? "bg-white hover:bg-gray-50" : "bg-gray-50/50 hover:bg-gray-50"}>
