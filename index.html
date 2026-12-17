@@ -499,12 +499,7 @@
                 await setDoc(userAttRef, userAtt, { merge: true });
                 setShowWarningModal(false);
             };
-            ```[cite: 1]
             
-            #### 2. `activeTab === 'attendance'` 内の各イベント表示部分
-            `mEvents.map(event => { ... })` の中を以下のように書き換えると、未提出・理由未送信・無断欠席・免除の状態が明確に表示されます。
-            
-            ```jsx
             const isPast = isEventPast(event.endTime);
             const isHoliday = isDateInHoliday(event.date);
             const isMandatory = isMandatoryEvent(currentUser.id, event);
@@ -1128,11 +1123,7 @@
                                                                                 <button onClick={()=>toggleAttendance(event.id, '希望出席', false)} className={`w-full sm:w-32 py-2.5 rounded-xl text-sm font-bold border-2 transition-all ${myAtt.status === '希望出席' ? 'bg-blue-100 border-blue-500 text-blue-800 shadow-inner' : 'bg-white border-gray-200 text-gray-600 hover:border-blue-300'}`}>希望参加</button>
                                                                             )}
                                                                         </div>
-                                                                        ```[cite: 1]
                                                                         
-                                                                        また、義務日でまだ「出席」も「欠席」も押していないときに、ユーザーへ気づきを促すメッセージを出すとさらに親切です。欠席理由フォームの上あたりに追加できます：
-                                                                        
-                                                                        ```jsx
                                                                         {!isPast && isMandatory && !isExempt && !myAtt.status && (
                                                                             <div className="mt-3 text-xs font-bold text-amber-800 bg-amber-100/80 p-2 rounded-lg text-center border border-amber-200">
                                                                                 ※「出席」または「欠席（理由送信）」を押さないと無断欠席になります
@@ -1613,10 +1604,7 @@
                                                                     abss.push({ name: users[uid].name, reason: '無断欠席' });
                                                                 }
                                                             });
-                                                            ```[cite: 1]
                                                             
-                                                            **月間活動集計（`isMonthlyStatsExpanded` 内）：**
-                                                            ```jsx
                                                             (eventsByMonth[adminSelectedMonth] || []).forEach(ev => {
                                                                 if (!isEventHeldUntilNow(ev)) return;
                                                             
